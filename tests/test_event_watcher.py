@@ -234,3 +234,22 @@ def test_clock_starting_at_zero_coalesce_and_cooldown() -> None:
     w.take()
     assert w._last_wake["under_attack"] == c.t
     assert w._first_pending is None
+
+
+def test_take_limited_player_chat_preserves_wake() -> None:
+    """多条 player_chat 在 take(max_events=1) 下：仅取一条，其余留在缓冲且 wake 保持。"""
+    b, _, w = make()
+    b.queue.append({"type": "player_chat", "seq": 1, "tick": 10, "prio": 3, "data": {"player": "x", "message": "first"}})
+    b.queue.append({"type": "player_chat", "seq": 2, "tick": 20, "prio": 3, "data": {"player": "y", "message": "second"}})
+    w.poll_once()
+    assert w.wake.is_set()
+    res = w.take(max_events=1)
+    assert len(res["events"]) == 1
+    assert res["more"] >= 1
+    assert len(w._events) == 1
+    assert len(w._order) == 1
+    remaining = next(iter(w._events.values()))
+    assert remaining.type == "player_chat"
+    assert remaining.key in w._order
+    assert remaining.last_tick != res["events"][0]["tick"]
+    assert w.wake.is_set()
