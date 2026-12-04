@@ -196,6 +196,24 @@ def test_long_bracket_picks_free_level() -> None:
     assert long_bracket("x]]y]=]z") == "[==[x]]y]=]z]==]"
 
 
+def _first_close(literal: str) -> int:
+    """Index where Lua ends the long-bracket literal: the first matching close."""
+    eq = literal[1 : literal.index("[", 1)]
+    return literal.index("]" + eq + "]", len(eq) + 2)
+
+
+def test_long_bracket_text_ending_in_a_close_prefix() -> None:
+    # #8: a trailing "]" or "]=" used to join the closing delimiter and end the string early
+    for text in ("foo]", "[1,2]", "]", "]=", "a]]b]="):
+        literal = long_bracket(text)
+        eq = literal[1 : literal.index("[", 1)]
+        assert literal == f"[{eq}[{text}]{eq}]"
+        assert _first_close(literal) == len(literal) - len(eq) - 2, text
+    assert long_bracket("foo]") == "[=[foo]]=]"
+    assert long_bracket("[1,2]") == "[=[[1,2]]=]"
+    assert long_bracket("a]]b]=") == "[==[a]]b]=]==]"
+
+
 def test_split_for_json_respects_escaped_size() -> None:
     text = '{"k":"值\\n' + '"' * 50 + "中文" * 40 + "}"
     parts = split_for_json(text, 64)

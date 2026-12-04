@@ -203,7 +203,8 @@ class RconConnection:
 def long_bracket(text: str) -> str:
     """用 Lua 长括号包住任意文本，等号层数取文本里没出现过的。"""
     level = 0
-    while ("]" + "=" * level + "]") in text:
+    # 文本以 "]" + "="*level 结尾时，会和收尾的 "]" + "="*level + "]" 拼出提前闭合（#8）
+    while ("]" + "=" * level + "]") in text or text.endswith("]" + "=" * level):
         level += 1
     eq = "=" * level
     # 长括号紧跟的第一个换行会被 Lua 吃掉；JSON 不以换行开头，无需处理
