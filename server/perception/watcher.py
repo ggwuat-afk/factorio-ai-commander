@@ -206,16 +206,25 @@ class EventWatcher:
             self._order = [e.key for e in rest]
             # Derive remaining wake state from *rest* (unread + excluded events),
             # not only `kept`, so truncated wakeable events keep wake active.
+            # Cooldown keys are per interface (surface); preserve a key only when
+            # an unread event for that same interface remains in `rest`, and
+            # start the cooldown (update _last_wake) for consumed interfaces.
             rest_wake_types = set()
+            rest_cd_keys = set()
             for e in rest:
                 if e.type == "job_still_blocked":
                     rest_wake_types.add("job_blocked")
+                    rest_cd_keys.add("job_blocked")
                 else:
                     rest_wake_types.add(e.type)
+                    data = e.data if isinstance(e.data, dict) else {}
+                    surf = data.get("surface")
+                    cd_key = f"{e.type}:{surf}" if (surf and str(surf) != "nauvis") else e.type
+                    rest_cd_keys.add(cd_key)
             remaining_wake_types = self._wake_types & rest_wake_types
             remaining_cd_keys = {}
             for ck, t in self._wake_cd_keys.items():
-                if t in remaining_wake_types:
+                if ck in rest_cd_keys and t in remaining_wake_types:
                     remaining_cd_keys[ck] = t
                 else:
                     self._last_wake[ck] = now
