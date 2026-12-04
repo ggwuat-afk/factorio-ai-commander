@@ -176,7 +176,7 @@ class EventWatcher:
                 return
             ready = [ck for ck, t in self._wake_cd_keys.items()
                      if now - self._last_wake.get(ck, -1e18) >= self.s.type_cooldown_s.get(t, 0.0)]
-            waited = now - (self._first_pending or now)
+            waited = 0.0 if self._first_pending is None else now - self._first_pending
             if ready and waited >= self.s.coalesce_window_s:
                 self.wake.set()
 
@@ -204,12 +204,23 @@ class EventWatcher:
             rest = cand[max_events:] + kept
             self._events = {e.key: e for e in rest}
             self._order = [e.key for e in rest]
-            kept_types = {e.type for e in kept}
-            for ck, t in list(self._wake_cd_keys.items()):
-                if t not in kept_types:
+            # Derive remaining wake state from *rest* (unread + excluded events),
+            # not only `kept`, so truncated wakeable events keep wake active.
+            rest_wake_types = set()
+            for e in rest:
+                if e.type == "job_still_blocked":
+                    rest_wake_types.add("job_blocked")
+                else:
+                    rest_wake_types.add(e.type)
+            remaining_wake_types = self._wake_types & rest_wake_types
+            remaining_cd_keys = {}
+            for ck, t in self._wake_cd_keys.items():
+                if t in remaining_wake_types:
+                    remaining_cd_keys[ck] = t
+                else:
                     self._last_wake[ck] = now
-            self._wake_types = {t for t in self._wake_types if t in kept_types}
-            self._wake_cd_keys = {ck: t for ck, t in self._wake_cd_keys.items() if t in kept_types}
+            self._wake_types = remaining_wake_types
+            self._wake_cd_keys = remaining_cd_keys
             if self._wake_types:
                 self.wake.set()
             else:
