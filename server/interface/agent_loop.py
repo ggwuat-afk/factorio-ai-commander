@@ -910,11 +910,18 @@ class AgentSession:
         if len(cleaned) > MAX_CHAT_REPLY_CHARS:
             cleaned = cleaned[: MAX_CHAT_REPLY_CHARS - 1] + "…"
         try:
-            self.cmd.send_game_chat(cleaned)
-            return True
+            res = self.cmd.send_game_chat(cleaned)
         except Exception as ex:  # noqa: BLE001
             log.warning("发送游戏内聊天回复失败：%s", ex)
             return False
+        if isinstance(res, dict):
+            if "error" in res:
+                return False
+            if "sent" in res and not res.get("sent"):
+                return False
+            if "ok" in res and not res.get("ok"):
+                return False
+        return True
 
     def handle_prompt(
         self,
@@ -994,7 +1001,21 @@ class AgentSession:
                 self._tlog("tool", round=rnd, name=tc.name, args=tc.arguments,
                            secs=round(time.monotonic() - t1, 2), result=result_str)
                 if tc.name == "chat_player":
-                    sent_chat_in_turn = True
+                    # 仅在发送真正成功时才认为本轮已发过聊天，避免失败被误报为成功或错误阻止自动回复
+                    _sent = True
+                    try:
+                        _parsed = json.loads(result_str)
+                    except (TypeError, ValueError):
+                        _parsed = None
+                    if isinstance(_parsed, dict):
+                        if "error" in _parsed:
+                            _sent = False
+                        elif "sent" in _parsed and not _parsed.get("sent"):
+                            _sent = False
+                        elif "ok" in _parsed and not _parsed.get("ok"):
+                            _sent = False
+                    if _sent:
+                        sent_chat_in_turn = True
                 tool_trace.append({"round": rnd, "tool": tc.name, "args": tc.arguments, "result": result_str})
                 if self.on_tool:
                     self.on_tool(tc.name, tc.arguments, result_str)

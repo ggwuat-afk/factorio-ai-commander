@@ -396,3 +396,132 @@ def test_config_agent_env_overrides_and_cli_parser(tmp_path: Path) -> None:
         {"t": "1h20", "surf": "vulcanus"},
     )
     assert "Bob [vulcanus @(12,34)]: 建硫酸电站" in prompt and "当前工厂仪表盘" in prompt
+
+
+def test_handle_prompt_suppressed_reply_is_not_sent(tmp_path: Path) -> None:
+    bridge = _FakeBridge()
+    cmd = _make_commander(tmp_path, bridge)
+    cfg = resolve_llm_config(AgentSettings(provider="openai", model="gpt-4.1", api_key="sk-test"), env={})
+    transport = _MockTransport([
+        {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "无"}}]},
+    ])
+    session = AgentSession(cmd, make_adapter(cfg, transport))
+    res = session.handle_prompt("状态如何", auto_chat_reply=True)
+
+    assert res["reply"] == "无"
+    assert res["sent_chat"] is False
+    assert bridge.chats == []
+
+
+def test_handle_prompt_send_failure_reports_not_sent(tmp_path: Path) -> None:
+    class _FailingBridge(_FakeBridge):
+        def call(self, cmd: str, args: dict[str, Any] | None = None) -> Any:
+            if cmd == "chat_reply":
+                raise RuntimeError("send boom")
+            return super().call(cmd, args)
+
+    bridge = _FailingBridge()
+    cmd = _make_commander(tmp_path, bridge)
+    cfg = resolve_llm_config(AgentSettings(provider="openai", model="gpt-4.1", api_key="sk-test"), env={})
+    transport = _MockTransport([
+        {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "基地运行正常。"}}]},
+    ])
+    session = AgentSession(cmd, make_adapter(cfg, transport))
+    res = session.handle_prompt("状态如何", auto_chat_reply=True)
+
+    assert res["reply"] == "基地运行正常。"
+    assert res["sent_chat"] is False
+    assert bridge.chats == []
+
+
+def test_handle_prompt_false_send_result_reports_not_sent(tmp_path: Path) -> None:
+    class _FalseBridge(_FakeBridge):
+        def call(self, cmd: str, args: dict[str, Any] | None = None) -> Any:
+            if cmd == "chat_reply":
+                self.chats.append(str((args or {}).get("message") or ""))
+                return {"sent": False}
+            return super().call(cmd, args)
+
+    bridge = _FalseBridge()
+    cmd = _make_commander(tmp_path, bridge)
+    cfg = resolve_llm_config(AgentSettings(provider="openai", model="gpt-4.1", api_key="sk-test"), env={})
+    transport = _MockTransport([
+        {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "基地运行正常。"}}]},
+    ])
+    session = AgentSession(cmd, make_adapter(cfg, transport))
+    res = session.handle_prompt("状态如何", auto_chat_reply=True)
+
+    assert res["sent_chat"] is False
+
+
+def test_handle_prompt_explicit_chat_player_sets_sent_chat(tmp_path: Path) -> None:
+    bridge = _FakeBridge()
+    cmd = _make_commander(tmp_path, bridge)
+    cfg = resolve_llm_config(AgentSettings(provider="openai", model="gpt-4.1", api_key="sk-test"), env={})
+    transport = _MockTransport([
+        {
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call_cp",
+                        "type": "function",
+                        "function": {
+                            "name": "chat_player",
+                            "arguments": json.dumps({"message": "正在巡检基地！"}),
+                        },
+                    }],
+                },
+            }],
+        },
+        {
+            "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "巡检完成。"}}],
+        },
+    ])
+    session = AgentSession(cmd, make_adapter(cfg, transport))
+    res = session.handle_prompt("巡检", auto_chat_reply=True)
+
+    assert res["reply"] == "巡检完成。"
+    assert res["sent_chat"] is True
+    assert bridge.chats == ["正在巡检基地！"]
+
+
+def test_handle_prompt_failed_explicit_chat_player_allows_auto_reply(tmp_path: Path) -> None:
+    class _FailingChatBridge(_FakeBridge):
+        def call(self, cmd: str, args: dict[str, Any] | None = None) -> Any:
+            if cmd == "chat_reply" and str((args or {}).get("message")) == "正在巡检基地！":
+                raise RuntimeError("send boom")
+            return super().call(cmd, args)
+
+    bridge = _FailingChatBridge()
+    cmd = _make_commander(tmp_path, bridge)
+    cfg = resolve_llm_config(AgentSettings(provider="openai", model="gpt-4.1", api_key="sk-test"), env={})
+    transport = _MockTransport([
+        {
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call_cp",
+                        "type": "function",
+                        "function": {
+                            "name": "chat_player",
+                            "arguments": json.dumps({"message": "正在巡检基地！"}),
+                        },
+                    }],
+                },
+            }],
+        },
+        {
+            "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "巡检完成。"}}],
+        },
+    ])
+    session = AgentSession(cmd, make_adapter(cfg, transport))
+    res = session.handle_prompt("巡检", auto_chat_reply=True)
+
+    assert res["sent_chat"] is True
+    assert bridge.chats == ["巡检完成。"]
