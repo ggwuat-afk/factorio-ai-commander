@@ -903,16 +903,18 @@ class AgentSession:
             log.warning("读取仪表盘失败：%s", ex)
             return None
 
-    def _safe_chat(self, text: str) -> None:
+    def _safe_chat(self, text: str) -> bool:
         cleaned = text.strip()
         if not cleaned:
-            return
+            return False
         if len(cleaned) > MAX_CHAT_REPLY_CHARS:
             cleaned = cleaned[: MAX_CHAT_REPLY_CHARS - 1] + "…"
         try:
             self.cmd.send_game_chat(cleaned)
+            return True
         except Exception as ex:  # noqa: BLE001
             log.warning("发送游戏内聊天回复失败：%s", ex)
+            return False
 
     def handle_prompt(
         self,
@@ -1008,14 +1010,15 @@ class AgentSession:
             self._trim_history()
 
         self._tlog("reply", text=final_text, usage=turn_usage)
+        auto_sent = False
         if auto_chat_reply and final_text and not sent_chat_in_turn and not _is_nothing_reply(final_text):
-            self._safe_chat(final_text)
+            auto_sent = self._safe_chat(final_text)
         if final_text and self.on_reply:
             self.on_reply(final_text)
         return {
             "reply": final_text,
             "tool_calls": tool_trace,
-            "sent_chat": sent_chat_in_turn or (auto_chat_reply and bool(final_text)),
+            "sent_chat": sent_chat_in_turn or auto_sent,
             "usage": turn_usage,
         }
 
