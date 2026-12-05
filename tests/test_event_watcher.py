@@ -156,3 +156,158 @@ def test_space_age_multi_surface_events_merge_and_cooldown_isolation() -> None:
     assert w.wake.is_set()
     evs3 = w.take()["events"]
     assert evs3[0]["type"] == "agent_threat" and evs3[0]["surface"] == "vulcanus" and evs3[0]["enemy"] == "small-demolisher"
+
+
+def test_take_limited_preserves_remaining_and_wake() -> None:
+    b, c, w = make()
+    b.queue.append({"type": "turret_low_ammo", "tick": 100, "prio": 2, "data": {"surface": "nauvis", "low": 1}})
+    b.queue.append({"type": "turret_low_ammo", "tick": 200, "prio": 2, "data": {"surface": "gleba", "low": 2}})
+    b.queue.append({"type": "turret_low_ammo", "tick": 300, "prio": 2, "data": {"surface": "vulcanus", "low": 3}})
+    w.poll_once()
+    c.t += 4.0
+    w.poll_once()
+    assert w.wake.is_set()
+    res = w.take(max_events=2)
+    assert len(res["events"]) == 2
+    assert res["more"] == 1
+    assert len(w._events) == 1
+    remaining = next(iter(w._events.values()))
+    assert remaining.data["surface"] == "vulcanus"
+    assert "turret_low_ammo" in w._last_wake
+    assert "turret_low_ammo:gleba" in w._last_wake
+    assert "turret_low_ammo:vulcanus" not in w._last_wake
+    assert w.wake.is_set()
+
+
+def test_take_multi_surface_cooldown_isolation() -> None:
+    b, c, w = make()
+    b.queue.append({"type": "turret_low_ammo", "tick": 100, "prio": 2, "data": {"surface": "nauvis", "low": 1}})
+    b.queue.append({"type": "turret_low_ammo", "tick": 200, "prio": 2, "data": {"surface": "vulcanus", "low": 2}})
+    w.poll_once()
+    c.t += 4.0
+    w.poll_once()
+    assert w.wake.is_set()
+    w.take(max_events=1)
+    assert w._last_wake["turret_low_ammo"] == c.t
+    assert "turret_low_ammo:vulcanus" not in w._last_wake
+    assert w.wake.is_set()
+    c.t += 1.0
+    w.take(max_events=1)
+    assert w._last_wake["turret_low_ammo:vulcanus"] == c.t
+    assert not w.wake.is_set()
+    assert w._first_pending is None
+
+
+def test_take_excluded_types_deferred_keeps_wake() -> None:
+    b, c, w = make()
+    b.queue.append({"type": "turret_low_ammo", "tick": 100, "prio": 2, "data": {"pos": {"x": 10, "y": 5}}})
+    b.queue.append({"type": "player_chat", "seq": 1, "tick": 101, "prio": 3, "data": {"player": "x", "message": "hi"}})
+    w.poll_once()
+    assert w.wake.is_set()
+    res = w.take(exclude_types={"player_chat"})
+    assert len(res["events"]) == 1
+    assert res["more"] == 0
+    assert res.get("deferred") == 1
+    assert len(w._events) == 1
+    remaining = next(iter(w._events.values()))
+    assert remaining.type == "player_chat"
+    assert w.wake.is_set()
+    res2 = w.take()
+    assert len(res2["events"]) == 1
+    assert res2["events"][0]["type"] == "player_chat"
+    assert not w.wake.is_set()
+
+
+def test_clock_starting_at_zero_coalesce_and_cooldown() -> None:
+    b = FakeBridge()
+    c = Clock()
+    c.t = 0.0
+    s = WatchSettings(coalesce_window_s=3.0, missing_materials_rewake_s=120.0)
+    w = EventWatcher(b, s, clock=c)
+    b.queue.append({"type": "under_attack", "tick": 10, "prio": 2, "data": {"pos": {"x": 10, "y": 5}}})
+    w.poll_once()
+    assert w._first_pending == 0.0
+    assert not w.wake.is_set()
+    c.t = 3.5
+    w.poll_once()
+    assert w.wake.is_set()
+    w.take()
+    assert w._last_wake["under_attack"] == c.t
+    assert w._first_pending is None
+
+
+def test_take_limited_player_chat_preserves_wake() -> None:
+    """多条 player_chat 在 take(max_events=1) 下：仅取一条，其余留在缓冲且 wake 保持。"""
+    b, _, w = make()
+    b.queue.append({"type": "player_chat", "seq": 1, "tick": 10, "prio": 3, "data": {"player": "x", "message": "first"}})
+    b.queue.append({"type": "player_chat", "seq": 2, "tick": 20, "prio": 3, "data": {"player": "y", "message": "second"}})
+    w.poll_once()
+    assert w.wake.is_set()
+    res = w.take(max_events=1)
+    assert len(res["events"]) == 1
+    assert res["more"] >= 1
+    assert len(w._events) == 1
+    assert len(w._order) == 1
+    remaining = next(iter(w._events.values()))
+    assert remaining.type == "player_chat"
+    assert remaining.key in w._order
+    assert remaining.last_tick != res["events"][0]["tick"]
+    assert w.wake.is_set()
+
+
+def test_take_consumed_surface_records_its_own_cooldown_key() -> None:
+    """Taking one surface's alert must start that surface's cooldown key, not the type's."""
+    b, c, w = make()
+    b.queue.append({"type": "turret_low_ammo", "tick": 100, "prio": 2, "data": {"surface": "nauvis", "low": 1}})
+    b.queue.append({"type": "turret_low_ammo", "tick": 200, "prio": 2, "data": {"surface": "gleba", "low": 2}})
+    w.poll_once()
+    c.t += 4.0
+    w.poll_once()
+    assert w.wake.is_set()
+    w.take(max_events=1)
+    assert w._last_wake["turret_low_ammo"] == c.t
+    assert "turret_low_ammo:gleba" not in w._last_wake
+    # Only the unread surface keeps a cooldown key.
+    assert w._wake_cd_keys == {"turret_low_ammo:gleba": "turret_low_ammo"}
+    assert w._wake_types == {"turret_low_ammo"}
+    assert w.wake.is_set()
+
+
+def test_take_keeps_wake_clear_while_remaining_event_cools_down() -> None:
+    """An unread event that is still cooling down must not wake the agent early."""
+    b, c, w = make()
+    b.queue.append({"type": "turret_low_ammo", "tick": 100, "prio": 2, "data": {"surface": "nauvis", "low": 1}})
+    b.queue.append({"type": "turret_low_ammo", "tick": 200, "prio": 2, "data": {"surface": "gleba", "low": 2}})
+    w.poll_once()
+    c.t += 4.0
+    w.poll_once()
+    assert w.wake.is_set()
+    # The gleba alert just woke the agent: its own cooldown is running.
+    w._last_wake["turret_low_ammo:gleba"] = c.t
+    w.take(max_events=1)
+    assert not w.wake.is_set()
+    assert w._first_pending is not None
+    assert set(w._wake_cd_keys) == {"turret_low_ammo:gleba"}
+    c.t += w.s.type_cooldown_s["turret_low_ammo"] + 1.0
+    w.poll_once()
+    assert w.wake.is_set()
+
+
+def test_take_preserves_configured_job_still_blocked_wake() -> None:
+    """A configured job_still_blocked wake type survives a take() that leaves it unread."""
+    b, c = FakeBridge(), Clock()
+    s = WatchSettings(coalesce_window_s=0.0, missing_materials_rewake_s=120.0,
+                      wake_types=["job_still_blocked"])
+    w = EventWatcher(b, s, clock=c)
+    w._ingest({"type": "job_still_blocked", "tick": 0, "prio": 1,
+               "data": {"id": 7, "missing": ["iron-plate"]}})
+    with w._lock:
+        # Mirrors the extra wake _check_blocked() adds after re-asking job_status.
+        w._wake_types.add("job_blocked")
+        w._wake_cd_keys["job_blocked"] = "job_blocked"
+    w._decide_wake()
+    assert w.wake.is_set()
+    w.take(exclude_types={"job_still_blocked"})
+    assert "job_still_blocked" in w._wake_types
+    assert w._wake_cd_keys.get("job_still_blocked") == "job_still_blocked"
+    assert w.wake.is_set()

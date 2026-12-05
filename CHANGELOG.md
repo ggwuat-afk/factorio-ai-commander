@@ -5,6 +5,7 @@ All notable changes to **Factorio AI Commander** and **Factorio AI Bridge** (`fa
 ## [Unreleased]
 
 ### Fixed
+- `EventWatcher.take()` 剩余唤醒状态按接口（星球）保留：只为仍有未读事件的冷却键续期，已取走接口的 `_last_wake` 记为当前时间；`job_still_blocked` 配置为唤醒类型时不再被折叠成 `job_blocked`；剩余告警仍在冷却时不会提前唤醒；时钟从 `0.0` 开始时合并等待时间计算正确（#16）。
 - `fai doctor` 按数字版本号挑选 mods 目录里最新的 `factorio_ai_bridge_*.zip`（`0.2.10` 排在 `0.2.4` 之后、`0.10.0` 排在 `0.9.0` 之后），以前按文件名字符串排序会选错压缩包，导致版本检查误报。
 - `long_bracket()` 在文本以 `]`、`]=` 等结尾时会提前闭合 Lua 长字符串、产生语法错误（例如 `[1,2]`）；现在会跳过这样的等号层数（#8）。
 - 整数环境变量（`FAI_RCON_PORT`、`FAI_NEST_CLEAR`、`FAI_RAIL_ESCALATION_DIST`、`FAI_MAX_ENGINEERS_PER_PLANET`）填了非法值时，启动报错会指名是哪个变量、原值是什么，而不是一句裸的 `invalid literal for int()`。

@@ -176,7 +176,7 @@ class EventWatcher:
                 return
             ready = [ck for ck, t in self._wake_cd_keys.items()
                      if now - self._last_wake.get(ck, -1e18) >= self.s.type_cooldown_s.get(t, 0.0)]
-            waited = now - (self._first_pending or now)
+            waited = 0.0 if self._first_pending is None else now - self._first_pending
             if ready and waited >= self.s.coalesce_window_s:
                 self.wake.set()
 
@@ -204,16 +204,42 @@ class EventWatcher:
             rest = cand[max_events:] + kept
             self._events = {e.key: e for e in rest}
             self._order = [e.key for e in rest]
-            kept_types = {e.type for e in kept}
-            for ck, t in list(self._wake_cd_keys.items()):
-                if t not in kept_types:
+            # 剩余唤醒状态用与 `_ingest` 相同的规则从 `rest`（未读 + 被排除）重建：
+            # 冷却键按接口（星球）区分，只有该接口仍有未读事件时才保留；
+            # 已取走接口的键记一次 `_last_wake`，从此刻开始计冷却。
+            rest_cd: dict[str, str] = {}   # cd_key -> 事件类型
+            for e in rest:
+                if e.type == "job_still_blocked":
+                    rest_cd["job_blocked"] = "job_blocked"
+                    if "job_still_blocked" in self.s.wake_types:
+                        rest_cd["job_still_blocked"] = "job_still_blocked"
+                    continue
+                if not (e.type in self.s.wake_types or e.type == "player_chat"
+                        or e.type.startswith("task_")):
+                    continue
+                data = e.data if isinstance(e.data, dict) else {}
+                surf = data.get("surface")
+                cd_key = f"{e.type}:{surf}" if (surf and str(surf) != "nauvis") else e.type
+                rest_cd[cd_key] = e.type
+            remaining_cd_keys: dict[str, str] = {}
+            for ck, t in self._wake_cd_keys.items():
+                if ck in rest_cd:
+                    remaining_cd_keys[ck] = t
+                else:
                     self._last_wake[ck] = now
-            self._wake_types = {t for t in self._wake_types if t in kept_types}
-            self._wake_cd_keys = {ck: t for ck, t in self._wake_cd_keys.items() if t in kept_types}
-            if self._wake_types:
+            rest_types = set(rest_cd.values())
+            self._wake_types = {t for t in self._wake_types if t in rest_types}
+            self._wake_cd_keys = remaining_cd_keys
+            immediate = ("player_chat" in self._wake_types
+                         or any(t.startswith("task_") for t in self._wake_types))
+            due = [ck for ck, t in remaining_cd_keys.items()
+                   if now - self._last_wake.get(ck, -1e18) >= self.s.type_cooldown_s.get(t, 0.0)]
+            if immediate or due:
                 self.wake.set()
             else:
-                self._first_pending = None
+                if not self._wake_types:
+                    self._first_pending = None
+                # 还有未读事件但仍在冷却：保留 pending，交给 _decide_wake 到点再唤醒
                 self.wake.clear()
         return {"events": [e.brief() for e in taken], "more": len(cand) - len(taken),
                 **({"deferred": len(kept)} if kept else {})}
