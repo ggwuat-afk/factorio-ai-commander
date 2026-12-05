@@ -7,11 +7,12 @@
 **English** · [简体中文](README.zh-CN.md)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/saudademjj/factorio-ai-commander/ci.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=fff&labelColor=0F172A)](https://github.com/saudademjj/factorio-ai-commander/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-1E52B8?style=flat-square&labelColor=0F172A)](LICENSE)
-[![Factorio 2.1](https://img.shields.io/badge/Factorio-2.1%20%2B%20Space%20Age-E39827?style=flat-square&labelColor=0F172A)](https://factorio.com)
+[![Factorio 2.1 + Space Age](https://img.shields.io/badge/Factorio-2.1%20%2B%20Space%20Age-D97706?style=flat-square&labelColor=0F172A)](https://factorio.com)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=fff&labelColor=0F172A)](https://www.python.org)
-[![MCP](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=fff&labelColor=0F172A)](https://modelcontextprotocol.io)
-[![Development continues in Rust](https://img.shields.io/badge/Development-continues%20in%20Rust-B7410E?style=flat-square&logo=rust&logoColor=fff&labelColor=0F172A)](https://github.com/saudademjj/factorio-ai-commander-space-age)
+[![Lua](https://img.shields.io/badge/Lua-2C2D72?style=flat-square&logo=lua&logoColor=fff)](mod/factorio_ai_bridge)
+[![MCP](https://img.shields.io/badge/MCP-0F172A?style=flat-square)](https://modelcontextprotocol.io)
+[![MIT](https://img.shields.io/badge/MIT-0F172A?style=flat-square)](LICENSE)
+[![Development continues in Rust](https://img.shields.io/badge/Development-continues%20in%20Rust-D97706?style=flat-square&logo=rust&logoColor=fff&labelColor=0F172A)](https://github.com/saudademjj/factorio-ai-commander-space-age)
 
 [Rust Edition (Active)](https://github.com/saudademjj/factorio-ai-commander-space-age) · [User Guide](docs/en/USER_GUIDE.md) · [Agent Guide](docs/en/AGENT_GUIDE.md) · [Design Blueprint](docs/AXIOMATIC_DESIGN_BLUEPRINT.md) · [Contributing](CONTRIBUTING.md)
 
