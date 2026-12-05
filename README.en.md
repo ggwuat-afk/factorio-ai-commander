@@ -7,7 +7,8 @@
 > It has every tool from this repository, gives the same answers on our comparison cases, and ships as a single
 > native executable with no Python to install. Its MCP server starts about 5× faster and uses about 86% less memory
 > ([how we measured](https://github.com/saudademjj/factorio-ai-commander-space-age/blob/main/docs/BENCHMARKS.md)).
-> This repository is now in maintenance mode: bug fixes are still welcome, and new features go to the Rust version.
+> This repository is now in maintenance mode. Bug fixes, tests and documentation improvements are still welcome,
+> and issues that are already claimed go ahead as planned; new features go to the Rust version.
 > Thank you to everyone who [contributed](https://github.com/saudademjj/factorio-ai-commander/graphs/contributors) here!
 
 **An AI engineer teammate in *Factorio* that plans your factory and builds it with its own hands.**
