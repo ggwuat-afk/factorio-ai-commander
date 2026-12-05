@@ -2,6 +2,12 @@
 
 **简体中文** · [English](README.en.md)
 
+> [!IMPORTANT]
+> **后续开发已转到 Rust 版：[factorio-ai-commander-space-age](https://github.com/saudademjj/factorio-ai-commander-space-age)。**
+> Rust 版包含这里的全部工具，在对比用例上算出的结果相同，并以单个原生程序发布，不需要安装 Python。
+> 它的 MCP 服务启动快约 5 倍，内存占用少约 86%（[测量方法](https://github.com/saudademjj/factorio-ai-commander-space-age/blob/main/docs/BENCHMARKS.md)）。
+> 本仓库进入维护模式：继续接受 bug 修复，新功能请到 Rust 版提交。感谢每一位为本项目出过力的[贡献者](https://github.com/saudademjj/factorio-ai-commander/graphs/contributors)！
+
 **《异星工厂》里会自己规划、自己动手造工厂的 AI 工程师队友。**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/saudademjj/factorio-ai-commander/ci.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=fff&labelColor=0F172A)](https://github.com/saudademjj/factorio-ai-commander/actions/workflows/ci.yml)

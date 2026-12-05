@@ -2,6 +2,9 @@
 
 **中文** · [English](CONTRIBUTING.en.md)
 
+> [!NOTE]
+> 本仓库已进入维护模式：欢迎继续提交 bug 修复；新功能和新工具请到 Rust 版 [factorio-ai-commander-space-age](https://github.com/saudademjj/factorio-ai-commander-space-age) 提交。
+
 感谢你愿意为 Factorio AI Commander 出力！无论是报 bug、补一条产线模板、修一处寻路，还是改一个错别字，都欢迎。
 
 参与本项目即表示你同意遵守[行为准则](CODE_OF_CONDUCT.md)。
