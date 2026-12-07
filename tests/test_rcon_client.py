@@ -348,10 +348,10 @@ def test_download_chunked_preserves_space_at_chunk_boundary() -> None:
                         self._send(c, pid if body == PASSWORD else -1, 2, b"")
                         continue
                     if '"cmd":"chunk_get"' in body and '"i":1' in body:
-                        # Chunk boundary falls after a trailing space; transport adds CRLF.
-                        self._send(c, pid, 0, b'{"ok":true,"rid":"r1","tick":1,"data":{"text":"hello \r\n')
+                        # Chunk boundary: trailing spaces before transport CRLF, plus leading spaces in next chunk.
+                        self._send(c, pid, 0, b'{"ok":true,"rid":"r1","tick":1,"data":{"text":"hello  \r\n')
                     elif '"cmd":"chunk_get"' in body and '"i":2' in body:
-                        self._send(c, pid, 0, b'world"}}\n')
+                        self._send(c, pid, 0, b'   world"}}\n')
                     else:
                         self._send(c, pid, 0, self.mod.console(body).encode("utf-8"))
             except (ConnectionError, OSError, struct.error):
@@ -362,10 +362,10 @@ def test_download_chunked_preserves_space_at_chunk_boundary() -> None:
     try:
         b = make_bridge(srv, transport=Transport.FAI_COMMAND)
         from server.core.rcon_client import ChunkInfo
-        full = '{"ok":true,"rid":"r1","tick":1,"data":{"text":"hello world"}}'
+        full = '{"ok":true,"rid":"r1","tick":1,"data":{"text":"hello     world"}}'
         resp = b._download_chunked("r1", ChunkInfo(id="o1", parts=2, bytes=len(full.encode("utf-8"))))
         assert resp.ok is True
-        assert resp.data == {"text": "hello world"}
+        assert resp.data == {"text": "hello     world"}
     finally:
         b.close()
         srv.close()

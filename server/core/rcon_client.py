@@ -318,10 +318,11 @@ class FactorioBridge:
                         raise
             decoded = body.decode("utf-8", errors="replace")
             if raw_chunk:
-                # 分片是原样文本：只要收到了字节就算有效内容（纯换行也是合法分片），
-                # 只去掉传输层为本次 rcon.print 追加的那一个行尾；真正的空响应才重试。
-                if decoded:
-                    return self._strip_transport_eol(decoded)
+                # 分片是原样文本：先去掉传输层为本次 rcon.print 追加的那一个行尾，
+                # 再判断是否为空；传输层空响应（\n 或 \r\n）应重试，而 "\n\n" 剥离后为 "\n" 应原样返回。
+                chunk = self._strip_transport_eol(decoded)
+                if chunk:
+                    return chunk
             else:
                 text = decoded.strip()
                 if text:
